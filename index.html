@@ -121,6 +121,10 @@ input.num{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 @keyframes popIn{from{transform:scale(1.12);opacity:0}to{transform:none;opacity:1}}
 
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);transform:translateX(-50%) translateY(16px);
+  background:rgba(28,28,30,.92);color:#fff;padding:12px 18px;border-radius:14px;font-size:15px;font-weight:500;
+  opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:50;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 @media (max-width:360px){
   .products{grid-template-columns:1fr}
   .quick{grid-template-columns:repeat(3,1fr)}
@@ -222,6 +226,8 @@ input.num{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
   </div>
 </div>
 
+<div id="toast" class="toast"></div>
+
 <script>
 const KEY = 'event-pos-v3';
 const $ = s => document.querySelector(s);
@@ -272,6 +278,9 @@ let state;
 let cart = [];          // [{ key, productId|null, name, price, qty }]
 let method = 'cash';    // 'cash' | 'mobile'
 let checking = false;
+const PAY_TIMEOUT_MS = 3 * 60 * 1000; // after this, polling slows and the status line says so
+let statusNote = '';                   // inline note for transient problems
+let pollTimer = null;
 
 function load() {
   try {
@@ -344,7 +353,7 @@ async function apiCreate(p) {
     await sleep(700);
     return { id: p.ref, ref: p.ref };
   }
-  const r = await fetch(apiUrl('/createpayment'), {
+  const r = await fetchWithTimeout(apiUrl('/createpayment'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ amount: p.amount, phone: p.phone, customer_name: p.customerName })
@@ -358,7 +367,7 @@ async function apiCheck(p) {
   if (DEMO_MODE) {
     return { status: Date.now() - p.createdAt > 6000 ? 'successful' : 'pending' };
   }
-  const r = await fetch(apiUrl('/checkpayment?referenceId=' + encodeURIComponent(p.id)));
+  const r = await fetchWithTimeout(apiUrl('/checkpayment?referenceId=' + encodeURIComponent(p.id)));
   const res = await readJson(r);
   if (!r.ok) throw new Error(res.message || ('server returned ' + r.status));
   return { status: mapStatus(res) };
@@ -393,29 +402,39 @@ async function requestPayment() {
     state.pending.status = 'pending';
   } catch (err) {
     state.pending = null;
-    await showAlert('Could not send the payment request: ' + err.message);
+    await showAlert('Could not send the payment request: ' + err.message + '. Check with the customer before sending again, so they are not charged twice.');
   }
   save();
   renderAll();
 }
 
-async function checkPayment() {
+async function checkPayment({ quiet = false } = {}) {
   const p = state.pending;
   if (!p || !p.id || checking) return;
   checking = true;
   try {
     const res = await apiCheck(p);
+    statusNote = '';
     if (res.status === 'successful') {
-      recordSale({ method: 'mobile', customer: p.customerName, phone: p.phone, ref: p.ref, items: p.items, total: p.total, cash: p.total, change: 0 });
+      if (!state.sales.some(s => s.ref === p.ref)) {
+        recordSale({ method: 'mobile', customer: p.customerName, phone: p.phone, ref: p.ref,
+          items: p.items, total: p.total, cash: p.total, change: 0 });
+      }
       state.pending = null;
       method = 'cash';
       $('#custName').value = '';
+      $('#phone').value = '';
+      showToast('Payment received · ' + fmt(p.total));
     } else if (res.status === 'failed') {
       state.pending = null;
-      await showAlert('Payment failed or was declined. Try again.');
+      statusNote = '';
+      await showAlert('The payment failed or was declined. You can send a new request.');
+    } else {
+      statusNote = '';
     }
   } catch (err) {
-    await showAlert('Could not check the payment: ' + err.message);
+    statusNote = 'Could not reach the server, retrying…';
+    if (!quiet) statusNote = 'Could not check the payment (' + err.message + '). Try again.';
   }
   checking = false;
   save();
@@ -440,7 +459,62 @@ async function completeCashSale() {
 
 function statusText(p) {
   if (p.status === 'creating') return 'Sending payment request…';
-  return `Waiting for ${p.phone} to approve K ${round(p.amount).toFixed(2)}. Ref ${p.ref}. Ask the customer to approve the prompt on their phone, then tap Check payment.`;
+  const secs = Math.floor((Date.now() - p.createdAt) / 1000);
+  const timer = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
+  let text = `Waiting for ${p.phone} to approve K ${round(p.amount).toFixed(2)} (${timer}). Ref ${p.ref}.`;
+  text += secs * 1000 > PAY_TIMEOUT_MS
+    ? ' Taking longer than usual. Tap Check payment, or cancel if the customer did not pay.'
+    : ' Ask the customer to approve the prompt on their phone.';
+  if (statusNote) text += ' ' + statusNote;
+  return text;
+}
+
+function updateStatusLine() {
+  const p = state.pending;
+  if (!p) return;
+  $('#payStatus').innerHTML = `<div class="status">${esc(statusText(p))}</div>`;
+  $('#checkpay').disabled = checking;
+}
+
+/* ---------- Helpers ---------- */
+async function fetchWithTimeout(url, opts = {}, ms = 15000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...opts, signal: ctrl.signal });
+  } catch (e) {
+    throw new Error(e.name === 'AbortError' ? 'the server took too long to respond' : 'no connection to the server');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function showToast(message) {
+  const t = $('#toast');
+  t.textContent = message;
+  t.classList.add('show');
+  clearTimeout(t._hide);
+  t._hide = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function pollDelay(p) {
+  return Date.now() - p.createdAt > PAY_TIMEOUT_MS ? 10000 : 4000;
+}
+
+// Keeps exactly one background poll running while a payment is pending
+function schedulePoll() {
+  const p = state.pending;
+  if (!p || !p.id) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+    return;
+  }
+  if (pollTimer) return;
+  pollTimer = setTimeout(async () => {
+    pollTimer = null;
+    await checkPayment({ quiet: true });
+    schedulePoll();
+  }, pollDelay(p));
 }
 
 /* ---------- Rendering ---------- */
@@ -676,8 +750,17 @@ load();
 $('#event').value = state.event;
 renderAll();
 
-// While a payment is pending, check it every 4 seconds
-setInterval(() => { if (state.pending && state.pending.id) checkPayment(); }, 4000);
+// Tick once a second: refresh the timer, keep polling alive, and check right away when the app comes back to the foreground
+setInterval(() => {
+  updateStatusLine();
+  schedulePoll();
+}, 1000);
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state.pending && state.pending.id) {
+    checkPayment({ quiet: true }).then(schedulePoll);
+  }
+});
 </script>
 </body>
 </html>
