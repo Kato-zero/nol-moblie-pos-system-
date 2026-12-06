@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event POS</title>
+<style>
+:root{
+  --bg:#f2f2f7;--card:#fff;--text:#000;--sec:#8e8e93;--sep:rgba(60,60,67,.29);
+  --fill:rgba(120,120,128,.12);--input:#e5e5ea;--blue:#007aff;--green:#34c759;--red:#ff3b30;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#000;--card:#1c1c1e;--text:#fff;--sec:#8e8e93;--sep:rgba(84,84,88,.65);
+    --fill:rgba(120,120,128,.24);--input:#2c2c2e;--blue:#0a84ff;--green:#30d158;--red:#ff453a}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;
+  background:var(--bg);color:var(--text);padding-bottom:env(safe-area-inset-bottom,0px);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;-webkit-tap-highlight-color:transparent}
+button{cursor:pointer;border:none;color:inherit;touch-action:manipulation}
+button:disabled{cursor:default}
+input{font-size:17px;color:var(--text)}
+
+/* Navigation bar */
+header{position:sticky;top:0;z-index:5;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px;
+  background:color-mix(in srgb,var(--bg) 85%,transparent);
+  backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+  border-bottom:.5px solid var(--sep)}
+header input{width:100%;background:none;border:none;outline:none;font-size:22px;font-weight:700;padding:4px 0;letter-spacing:-.3px}
+header input::placeholder{color:var(--sec)}
+
+main{max-width:640px;margin:0 auto;padding:16px 16px 48px}
+
+/* Grouped cards */
+.card{background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:16px}
+h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:-.08px;color:var(--sec);margin:0 0 12px}
+.muted{color:var(--sec);font-size:13px}
+.danger{color:var(--red)}
+
+/* Tiles */
+.products{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.product{background:var(--fill);border-radius:12px;padding:14px;min-height:80px;text-align:left;
+  display:flex;flex-direction:column;justify-content:space-between;color:var(--text);transition:transform .1s,opacity .1s}
+.product:active{transform:scale(.96);opacity:.7}
+.product:disabled{opacity:.5}
+.product b{font-size:16px;font-weight:600;line-height:1.25}
+.product span{color:var(--blue);font-weight:600;font-variant-numeric:tabular-nums;margin-top:8px}
+
+/* Inputs */
+.custom{display:flex;gap:8px;margin-top:14px;padding-top:14px;border-top:.5px solid var(--sep);flex-wrap:wrap}
+.custom input,.row input{flex:1 1 auto;min-width:0;background:var(--input);border:none;border-radius:10px;padding:12px 14px;outline:none;color:var(--text)}
+.custom .cp{flex:0 0 110px}
+.row{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.row input.price{flex:0 0 110px}
+input.num,input.text{width:100%;background:var(--input);border:none;border-radius:10px;padding:12px 14px;outline:none;margin-top:6px;color:var(--text)}
+input.num{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* Buttons */
+.btn{display:block;width:100%;min-height:52px;background:var(--blue);color:#fff;border-radius:14px;font-size:17px;font-weight:600;padding:14px}
+.btn:active{opacity:.8}
+.btn:disabled{background:var(--fill);color:var(--sec)}
+.btn-sm{min-height:36px;padding:8px 14px;border-radius:10px;background:var(--fill);color:var(--blue);font-weight:600;font-size:15px}
+.btn-sm:disabled{opacity:.4}
+.btn-sm.danger{color:var(--red)}
+.btn-del{background:none;color:var(--red);font-size:15px;font-weight:500;padding:6px 8px;min-height:36px}
+
+/* Segmented control */
+.tabs{display:flex;background:var(--fill);border-radius:10px;padding:2px;margin-bottom:16px}
+.tab{flex:1;min-height:34px;background:transparent;border-radius:8px;font-weight:600;font-size:15px;color:var(--text);padding:6px}
+.tab.on{background:var(--card);box-shadow:0 2px 6px rgba(0,0,0,.14),0 0 1px rgba(0,0,0,.2)}
+.tab:disabled{opacity:.5}
+
+/* Cart as a grouped list */
+.line{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:.5px solid var(--sep);flex-wrap:wrap}
+.line:last-child{border-bottom:none}
+.line .name{flex:1 1 40%;min-width:0;font-size:16px;font-weight:500}
+.line .name .muted{margin-top:2px}
+.qty{display:flex;align-items:center;gap:10px}
+.qty button{width:32px;height:32px;min-height:32px;border-radius:50%;background:var(--fill);color:var(--blue);font-size:18px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0}
+.qty button:disabled{opacity:.4}
+.qty b{min-width:20px;text-align:center;font-variant-numeric:tabular-nums}
+.amt{min-width:76px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.total{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;font-weight:600;padding:14px 0 6px;border-top:.5px solid var(--sep);margin-top:6px}
+#total{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.4px}
+
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.quick button{min-height:38px;border-radius:10px;background:var(--fill);color:var(--blue);font-weight:600;font-size:15px}
+.change{font-size:17px;font-weight:600;min-height:22px;margin-bottom:12px;color:var(--green);font-variant-numeric:tabular-nums}
+.change.danger{color:var(--red)}
+
+.notice{background:rgba(255,204,0,.2);border-radius:10px;padding:10px 12px;font-size:15px;margin-bottom:12px}
+.status{background:rgba(0,122,255,.1);border-radius:10px;padding:12px;font-size:15px;margin:12px 0;line-height:1.4}
+.stack{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+
+/* Today */
+.stats{display:flex;gap:20px;margin-bottom:10px;font-size:15px;color:var(--sec);flex-wrap:wrap}
+.stats b{color:var(--text);font-size:17px;font-variant-numeric:tabular-nums}
+.sale{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:.5px solid var(--sep);font-size:15px}
+.sale > div:first-child{flex:1;min-width:0}
+.sale b{font-size:16px;font-variant-numeric:tabular-nums}
+.pitem{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:.5px solid var(--sep);font-size:15px}
+.tools{display:flex;gap:10px;margin-top:16px}
+.tools button{flex:1;min-height:46px;border-radius:12px;font-size:16px}
+
+
+/* iOS-style dialogs */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px;animation:fadeIn .15s ease-out}
+.overlay[hidden]{display:none}
+.alert{width:min(270px,100%);background:var(--card);border-radius:14px;overflow:hidden;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:popIn .18s ease-out}
+.alert-body{padding:20px 16px 18px}
+.alert-title{font-size:17px;font-weight:600;margin-bottom:6px}
+.alert-title[hidden]{display:none}
+.alert-msg{font-size:13px;line-height:1.35;color:var(--text)}
+.alert-actions{display:flex;border-top:.5px solid var(--sep)}
+.alert-actions button{flex:1;min-height:44px;background:none;font-size:17px;color:var(--blue);padding:10px 6px}
+.alert-actions button + button{border-left:.5px solid var(--sep)}
+.alert-actions button:active{background:var(--fill)}
+.alert-actions button.bold{font-weight:600}
+.alert-actions button.destructive{color:var(--red);font-weight:600}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes popIn{from{transform:scale(1.12);opacity:0}to{transform:none;opacity:1}}
+
+@media (max-width:360px){
+  .products{grid-template-columns:1fr}
+  .quick{grid-template-columns:repeat(3,1fr)}
+}
+</style>
+</head>
+<body>
+<header>
+  <input id="event" placeholder="Event name">
+</header>
+
+<main>
+  <div class="card">
+    <h2>Tickets &amp; products</h2>
+    <div id="products" class="products"></div>
+    <div class="custom">
+      <input id="cname" class="cn" placeholder="Custom item (optional)">
+      <input id="cprice" class="cp" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Price">
+      <button class="btn-sm" data-act="addcustom">Add</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Current sale</h2>
+    <div id="cartNotice"></div>
+    <div id="cart"></div>
+    <div class="total"><span>Total</span><span id="total">K 0.00</span></div>
+
+    <div class="tabs">
+      <button id="tabCash" class="tab" data-act="method" data-val="cash">Cash</button>
+      <button id="tabMobile" class="tab" data-act="method" data-val="mobile">Mobile money</button>
+    </div>
+
+    <div id="cashBox">
+      <label class="muted">Cash received (optional, for change)</label>
+      <input id="cash" class="num" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
+      <div class="quick">
+        <button data-act="quick" data-val="exact">Exact</button>
+        <button data-act="quick" data-val="10">+10</button>
+        <button data-act="quick" data-val="20">+20</button>
+        <button data-act="quick" data-val="50">+50</button>
+        <button data-act="quick" data-val="100">+100</button>
+        <button data-act="quick" data-val="200">+200</button>
+        <button data-act="quick" data-val="clear">Clear</button>
+      </div>
+      <div id="change" class="change"></div>
+      <button id="complete" class="btn" data-act="complete" disabled>Paid in cash</button>
+    </div>
+
+    <div id="mobileBox" style="display:none">
+      <label class="muted">Customer name</label>
+      <input id="custName" class="text" placeholder="e.g. Mwape Banda" autocomplete="name">
+      <label class="muted" style="display:block;margin-top:12px">Customer's mobile number</label>
+      <input id="phone" class="text" type="tel" inputmode="tel" placeholder="e.g. 0977123456">
+      <div id="payStatus"></div>
+      <div class="stack">
+        <button id="reqpay" class="btn" data-act="reqpay" disabled>Request payment</button>
+        <button id="checkpay" class="btn" data-act="checkpay" style="display:none">Check payment</button>
+        <button id="cancelpay" class="btn-sm" data-act="cancelpay" style="display:none">Cancel payment request</button>
+      </div>
+    </div>
+
+    <button class="btn-sm" style="width:100%;margin-top:10px" data-act="clearcart">Clear sale</button>
+  </div>
+
+  <div class="card">
+    <h2>Today</h2>
+    <div class="stats">
+      <div>Sales: <b id="sumCount">0</b></div>
+      <div>Revenue: <b id="sumTotal">K 0.00</b></div>
+    </div>
+    <div id="tally" class="muted" style="margin-bottom:8px"></div>
+    <div id="sales"></div>
+  </div>
+
+  <div class="card">
+    <h2>Manage products</h2>
+    <div class="row">
+      <input id="pname" placeholder="Product or ticket name">
+      <input id="pprice" class="price" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Price">
+      <button class="btn-sm" data-act="addproduct">Add</button>
+    </div>
+    <div id="plist"></div>
+
+    <h2 style="margin-top:16px">Payment API</h2>
+    <div class="row">
+      <input id="apiBase" placeholder="https://your-site.com/api (blank = demo mode)">
+      <button class="btn-sm" data-act="savebase">Save</button>
+    </div>
+    <p class="muted" style="margin:0">Blank means demo mode: payments are simulated and approve after a few seconds.</p>
+
+    <div class="tools">
+      <button class="btn-sm" data-act="export">Export CSV</button>
+      <button class="btn-sm danger" data-act="reset">Reset sales</button>
+    </div>
+  </div>
+</main>
+
+<div id="dialog" class="overlay" hidden>
+  <div class="alert" role="alertdialog" aria-modal="true">
+    <div class="alert-body">
+      <div id="dTitle" class="alert-title"></div>
+      <div id="dMsg" class="alert-msg"></div>
+    </div>
+    <div id="dActions" class="alert-actions"></div>
+  </div>
+</div>
+
+<script>
+const KEY = 'event-pos-v3';
+const $ = s => document.querySelector(s);
+const round = n => Math.round(n * 100) / 100;
+const fmt = n => 'K ' + round(n).toFixed(2);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* iOS-style alert with one or two buttons; resolves with the chosen value */
+function dialog({ title = '', message = '', buttons }) {
+  return new Promise(resolve => {
+    $('#dTitle').textContent = title;
+    $('#dTitle').hidden = !title;
+    $('#dMsg').textContent = message;
+    const actions = $('#dActions');
+    actions.innerHTML = '';
+    buttons.forEach(b => {
+      const el = document.createElement('button');
+      el.textContent = b.label;
+      if (b.style) el.className = b.style;
+      el.onclick = () => { $('#dialog').hidden = true; resolve(b.value); };
+      actions.appendChild(el);
+    });
+    $('#dialog').hidden = false;
+  });
+}
+const showAlert = (message, title = '') =>
+  dialog({ title, message, buttons: [{ label: 'OK', style: 'bold', value: true }] });
+const confirmDialog = (message, { title = '', confirmLabel = 'OK', cancelLabel = 'Cancel', destructive = false } = {}) =>
+  dialog({ title, message, buttons: [
+    { label: cancelLabel, style: '', value: false },
+    { label: confirmLabel, style: destructive ? 'destructive' : 'bold', value: true }
+  ] });
+
+const defaults = {
+  event: 'My Event',
+  apiBase: '',
+  products: [
+    { id: 1, name: 'Water', price: 5 },
+    { id: 2, name: 'Soda', price: 10 },
+    { id: 3, name: 'Snack', price: 15 },
+    { id: 4, name: 'Meal', price: 40 }
+  ],
+  sales: [],
+  pending: null
+};
+
+let state;
+let cart = [];          // [{ key, productId|null, name, price, qty }]
+let method = 'cash';    // 'cash' | 'mobile'
+let checking = false;
+
+function load() {
+  try {
+    state = JSON.parse(localStorage.getItem(KEY)) || JSON.parse(JSON.stringify(defaults));
+  } catch (e) {
+    state = JSON.parse(JSON.stringify(defaults));
+  }
+  if (state.pending) method = 'mobile';
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+function total() {
+  return round(cart.reduce((s, l) => s + l.price * l.qty, 0));
+}
+
+function normalizePhone(raw) {
+  let d = String(raw).replace(/[\s()-]/g, '');
+  if (/^\+?260/.test(d)) d = '0' + d.replace(/^\+?260/, '');
+  return /^0[79]\d{8}$/.test(d) ? d : null;
+}
+
+function cartItems() {
+  return cart.map(l => ({ name: l.name, qty: l.qty, price: l.price }));
+}
+
+/* ---------- Cart ---------- */
+function addProduct(id) {
+  const existing = cart.find(l => l.productId === id);
+  if (existing) { existing.qty++; return; }
+  const p = state.products.find(x => x.id === id);
+  if (!p) return;
+  cart.push({ key: 'p' + id, productId: id, name: p.name, price: p.price, qty: 1 });
+}
+
+async function addCustom() {
+  const name = $('#cname').value.trim() || 'Custom item';
+  const price = parseFloat($('#cprice').value);
+  if (isNaN(price) || price <= 0) { await showAlert('Enter a price greater than 0.'); return; }
+  cart.push({ key: 'c' + Date.now() + Math.random().toString(36).slice(2, 6), productId: null, name, price: round(price), qty: 1 });
+  $('#cname').value = '';
+  $('#cprice').value = '';
+}
+
+/* ---------- Payment API (Lipila via createpayment.js / checkpayment.js) ----------
+   POST {base}/createpayment  body: { amount, phone, customer_name } -> { success, referenceId }
+   GET  {base}/checkpayment?referenceId=...                          -> { success, data }
+   Leave the base blank for demo mode. The API key stays on the server. */
+const apiUrl = path => state.apiBase.replace(/\/$/, '') + path;
+
+async function readJson(r) {
+  const text = await r.text();
+  try { return JSON.parse(text); } catch (e) { return {}; }
+}
+
+function mapStatus(res) {
+  const raw = [res.data && res.data.status, res.data && res.data.data && res.data.data.status, res.status]
+    .find(v => v) || '';
+  const s = String(raw).toLowerCase();
+  if (['success', 'complete', 'paid'].some(w => s.includes(w))) return 'successful';
+  if (['fail', 'declin', 'reject', 'cancel', 'expir', 'error'].some(w => s.includes(w))) return 'failed';
+  return 'pending';
+}
+
+async function apiCreate(p) {
+  if (!state.apiBase) {
+    await sleep(700);
+    return { id: p.ref, ref: p.ref };
+  }
+  const r = await fetch(apiUrl('/createpayment'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: p.amount, phone: p.phone, customer_name: p.customerName })
+  });
+  const res = await readJson(r);
+  if (!r.ok || !res.success) throw new Error(res.message || ('server returned ' + r.status));
+  return { id: res.referenceId, ref: res.referenceId };
+}
+
+async function apiCheck(p) {
+  if (!state.apiBase) {
+    return { status: Date.now() - p.createdAt > 6000 ? 'successful' : 'pending' };
+  }
+  const r = await fetch(apiUrl('/checkpayment?referenceId=' + encodeURIComponent(p.id)));
+  const res = await readJson(r);
+  if (!r.ok) throw new Error(res.message || ('server returned ' + r.status));
+  return { status: mapStatus(res) };
+}
+
+async function requestPayment() {
+  if (state.pending || !cart.length) return;
+  const phone = normalizePhone($('#phone').value);
+  if (!phone) { await showAlert('Enter a valid mobile number, e.g. 0977123456'); return; }
+  const customerName = $('#custName').value.trim();
+  if (customerName.length < 2) { await showAlert('Enter the customer name.'); return; }
+
+  const t = total();
+  state.pending = {
+    id: null,
+    status: 'creating',
+    phone,
+    customerName,
+    amount: t,
+    total: t,
+    ref: 'EV' + Date.now().toString(36).toUpperCase(),
+    items: cartItems(),
+    createdAt: Date.now()
+  };
+  save();
+  renderAll();
+
+  try {
+    const res = await apiCreate(state.pending);
+    state.pending.id = res.id;
+    state.pending.ref = res.ref;
+    state.pending.status = 'pending';
+  } catch (err) {
+    state.pending = null;
+    await showAlert('Could not send the payment request: ' + err.message);
+  }
+  save();
+  renderAll();
+}
+
+async function checkPayment() {
+  const p = state.pending;
+  if (!p || !p.id || checking) return;
+  checking = true;
+  try {
+    const res = await apiCheck(p);
+    if (res.status === 'successful') {
+      recordSale({ method: 'mobile', customer: p.customerName, phone: p.phone, ref: p.ref, items: p.items, total: p.total, cash: p.total, change: 0 });
+      state.pending = null;
+      method = 'cash';
+      $('#custName').value = '';
+    } else if (res.status === 'failed') {
+      state.pending = null;
+      await showAlert('Payment failed or was declined. Try again.');
+    }
+  } catch (err) {
+    await showAlert('Could not check the payment: ' + err.message);
+  }
+  checking = false;
+  save();
+  renderAll();
+}
+
+function recordSale(sale) {
+  state.sales.unshift({ id: Date.now(), time: new Date().toISOString(), ...sale });
+  cart = [];
+}
+
+async function completeCashSale() {
+  const t = total();
+  if (!cart.length || state.pending) return;
+  const raw = $('#cash').value.trim();
+  const c = raw === '' ? t : parseFloat(raw);
+  if (isNaN(c) || c < t) { await showAlert('Cash received is less than the total.'); return; }
+  recordSale({ method: 'cash', items: cartItems(), total: t, cash: round(c), change: round(c - t) });
+  $('#cash').value = '';
+  save();
+}
+
+function statusText(p) {
+  if (p.status === 'creating') return 'Sending payment request…';
+  return `Waiting for ${p.phone} to approve K ${round(p.amount).toFixed(2)}. Ref ${p.ref}. Ask the customer to approve the prompt on their phone, then tap Check payment.`;
+}
+
+/* ---------- Rendering ---------- */
+function renderProducts() {
+  $('#products').innerHTML = state.products.length
+    ? state.products.map(p =>
+        `<button class="product" data-act="add" data-id="${p.id}" ${state.pending ? 'disabled' : ''}><b>${esc(p.name)}</b><span>${fmt(p.price)}</span></button>`
+      ).join('')
+    : '<p class="muted">No products yet. Add some under Manage.</p>';
+}
+
+function renderCart() {
+  const locked = !!state.pending;
+  $('#cartNotice').innerHTML = locked
+    ? '<div class="notice">Payment in progress. The sale is locked until the payment is confirmed or cancelled.</div>'
+    : '';
+  $('#cart').innerHTML = cart.length
+    ? cart.map(l => `
+        <div class="line">
+          <div class="name">${esc(l.name)}<div class="muted">${fmt(l.price)} each</div></div>
+          <div class="qty">
+            <button class="btn-sm" data-act="dec" data-key="${esc(l.key)}" ${locked ? 'disabled' : ''}>−</button>
+            <b>${l.qty}</b>
+            <button class="btn-sm" data-act="inc" data-key="${esc(l.key)}" ${locked ? 'disabled' : ''}>+</button>
+          </div>
+          <div class="amt">${fmt(l.price * l.qty)}</div>
+        </div>`).join('')
+    : '<p class="muted">Tap a ticket or product, or add a custom price below.</p>';
+  $('#total').textContent = fmt(state.pending ? state.pending.total : total());
+}
+
+function updateChange() {
+  const t = total();
+  const raw = $('#cash').value.trim();
+  const el = $('#change');
+  const btn = $('#complete');
+  btn.textContent = 'Paid in cash · ' + fmt(t);
+
+  if (!cart.length || raw === '') {
+    el.textContent = '';
+    el.className = 'change';
+  } else {
+    const diff = round(parseFloat(raw) - t);
+    if (diff >= 0) {
+      el.textContent = 'Change: ' + fmt(diff);
+      el.className = 'change';
+    } else {
+      el.textContent = 'Still owed: ' + fmt(-diff);
+      el.className = 'change danger';
+    }
+  }
+
+  const short = raw !== '' && (parseFloat(raw) || 0) < t;
+  btn.disabled = !(cart.length && !state.pending && !short);
+}
+
+function renderCheckout() {
+  const p = state.pending;
+  if (p) { $('#phone').value = p.phone; $('#custName').value = p.customerName || ''; }
+  const mobile = method === 'mobile' || !!p;
+  $('#tabCash').className = 'tab' + (!mobile ? ' on' : '');
+  $('#tabMobile').className = 'tab' + (mobile ? ' on' : '');
+  $('#tabCash').disabled = $('#tabMobile').disabled = !!p;
+  $('#cashBox').style.display = mobile ? 'none' : '';
+  $('#mobileBox').style.display = mobile ? '' : 'none';
+  $('#phone').disabled = !!p;
+  $('#reqpay').textContent = 'Request payment · ' + fmt(total());
+  $('#reqpay').style.display = p ? 'none' : '';
+  $('#checkpay').style.display = p ? '' : 'none';
+  $('#cancelpay').style.display = p ? '' : 'none';
+  $('#reqpay').disabled = !(cart.length && normalizePhone($('#phone').value) && $('#custName').value.trim().length >= 2);
+  $('#payStatus').innerHTML = p ? `<div class="status">${esc(statusText(p))}</div>` : '';
+}
+
+function renderSummary() {
+  const today = new Date().toDateString();
+  const sales = state.sales.filter(s => new Date(s.time).toDateString() === today);
+  const revenue = round(sales.reduce((s, x) => s + x.total, 0));
+  $('#sumCount').textContent = sales.length;
+  $('#sumTotal').textContent = fmt(revenue);
+
+  const tally = {};
+  sales.forEach(s => s.items.forEach(i => { tally[i.name] = (tally[i.name] || 0) + i.qty; }));
+  const parts = Object.entries(tally).map(([n, q]) => `${esc(n)} × ${q}`);
+  $('#tally').textContent = parts.length ? 'Items sold: ' + parts.join(', ') : 'No sales yet today.';
+
+  $('#sales').innerHTML = sales.map(s => {
+    const time = new Date(s.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const items = s.items.map(i => `${i.qty}× ${esc(i.name)}`).join(', ');
+    const how = s.method === 'mobile' ? `Mobile · ${esc(s.phone)} · ${esc(s.ref)}` : `Cash`;
+    return `<div class="sale">
+      <div><b>${fmt(s.total)}</b> <span class="muted">${how} · ${time}</span><div class="muted">${items}</div></div>
+      <button class="btn-del" data-act="delsale" data-id="${s.id}">Delete</button>
+    </div>`;
+  }).join('');
+}
+
+function renderManage() {
+  $('#plist').innerHTML = state.products.map(p =>
+    `<div class="pitem"><span>${esc(p.name)} — ${fmt(p.price)}</span>
+     <button class="btn-del" data-act="delproduct" data-id="${p.id}">Remove</button></div>`
+  ).join('');
+  if (document.activeElement !== $('#apiBase')) $('#apiBase').value = state.apiBase || '';
+}
+
+function renderAll() {
+  renderProducts();
+  renderCart();
+  updateChange();
+  renderCheckout();
+  renderSummary();
+  renderManage();
+}
+
+function exportCSV() {
+  const rows = [['time', 'method', 'phone', 'reference', 'items', 'total', 'cash', 'change']].concat(
+    state.sales.map(s => [
+      s.time, s.method || 'cash', s.phone || '', s.ref || '',
+      s.items.map(i => `${i.qty}x ${i.name}`).join('; '),
+      s.total, s.cash, s.change
+    ])
+  );
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = (state.event || 'sales').replace(/\W+/g, '_') + '.csv';
+  a.click();
+}
+
+/* ---------- Events ---------- */
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn || btn.disabled) return;
+  const act = btn.dataset.act;
+  const id = Number(btn.dataset.id);
+
+  const cartActs = ['add', 'inc', 'dec', 'clearcart', 'addcustom', 'quick'];
+  if (state.pending && cartActs.includes(act)) return;
+
+  switch (act) {
+    case 'method':
+      method = btn.dataset.val;
+      break;
+    case 'add':
+      addProduct(id);
+      break;
+    case 'addcustom':
+      await addCustom();
+      break;
+    case 'inc': {
+      const l = cart.find(x => x.key === btn.dataset.key);
+      if (l) l.qty++;
+      break;
+    }
+    case 'dec': {
+      const l = cart.find(x => x.key === btn.dataset.key);
+      if (l) { l.qty--; if (l.qty <= 0) cart = cart.filter(x => x !== l); }
+      break;
+    }
+    case 'clearcart':
+      if (!cart.length || !(await confirmDialog('Clear the current sale?', { confirmLabel: 'Clear', destructive: true }))) return;
+      cart = [];
+      break;
+    case 'quick': {
+      const v = btn.dataset.val;
+      const cur = parseFloat($('#cash').value) || 0;
+      if (v === 'exact') $('#cash').value = total();
+      else if (v === 'clear') $('#cash').value = '';
+      else $('#cash').value = round(cur + Number(v));
+      break;
+    }
+    case 'complete':
+      completeCashSale();
+      break;
+    case 'reqpay':
+      requestPayment();
+      return;
+    case 'checkpay':
+      checkPayment();
+      return;
+    case 'cancelpay':
+      if (await confirmDialog('Cancel this payment request? Only do this if the customer has not paid.', { confirmLabel: 'Yes, Cancel', cancelLabel: 'Keep', destructive: true })) {
+        state.pending = null;
+        save();
+      }
+      break;
+    case 'delsale':
+      if (await confirmDialog('Delete this sale?', { confirmLabel: 'Delete', destructive: true })) {
+        state.sales = state.sales.filter(s => s.id !== id);
+        save();
+      }
+      break;
+    case 'addproduct': {
+      const name = $('#pname').value.trim();
+      const price = parseFloat($('#pprice').value);
+      if (!name || isNaN(price) || price < 0) return;
+      state.products.push({ id: Date.now(), name, price: round(price) });
+      $('#pname').value = '';
+      $('#pprice').value = '';
+      save();
+      break;
+    }
+    case 'delproduct':
+      if (await confirmDialog('Items already in the sale stay in it.', { title: 'Remove this product?', confirmLabel: 'Remove', destructive: true })) {
+        state.products = state.products.filter(p => p.id !== id);
+        save();
+      }
+      break;
+    case 'savebase':
+      state.apiBase = $('#apiBase').value.trim();
+      save();
+      await showAlert(state.apiBase ? 'Saved. Payments will go to your server.' : 'Saved. Demo mode is on.');
+      break;
+    case 'export':
+      exportCSV();
+      return;
+    case 'reset':
+      if (await confirmDialog('Delete ALL sales for this event? This cannot be undone.', { title: 'Reset sales?', confirmLabel: 'Reset', destructive: true })) {
+        state.sales = [];
+        save();
+      }
+      break;
+    default:
+      return;
+  }
+  renderAll();
+});
+
+$('#cash').addEventListener('input', updateChange);
+$('#phone').addEventListener('input', renderCheckout);
+$('#custName').addEventListener('input', renderCheckout);
+$('#event').addEventListener('input', e => {
+  state.event = e.target.value;
+  save();
+});
+$('#cprice').addEventListener('keydown', async e => { if (e.key === 'Enter') { await addCustom(); renderAll(); } });
+
+load();
+$('#event').value = state.event;
+renderAll();
+
+// While a payment is pending, check it every 4 seconds
+setInterval(() => { if (state.pending && state.pending.id) checkPayment(); }, 4000);
+</script>
+</body>
+</html>
