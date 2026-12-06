@@ -205,13 +205,6 @@ input.num{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
     </div>
     <div id="plist"></div>
 
-    <h2 style="margin-top:16px">Payment API</h2>
-    <div class="row">
-      <input id="apiBase" placeholder="https://your-site.com/api (blank = demo mode)">
-      <button class="btn-sm" data-act="savebase">Save</button>
-    </div>
-    <p class="muted" style="margin:0">Blank means demo mode: payments are simulated and approve after a few seconds.</p>
-
     <div class="tools">
       <button class="btn-sm" data-act="export">Export CSV</button>
       <button class="btn-sm danger" data-act="reset">Reset sales</button>
@@ -265,7 +258,6 @@ const confirmDialog = (message, { title = '', confirmLabel = 'OK', cancelLabel =
 
 const defaults = {
   event: 'My Event',
-  apiBase: '',
   products: [
     { id: 1, name: 'Water', price: 5 },
     { id: 2, name: 'Soda', price: 10 },
@@ -326,11 +318,12 @@ async function addCustom() {
   $('#cprice').value = '';
 }
 
-/* ---------- Payment API (Lipila via createpayment.js / checkpayment.js) ----------
-   POST {base}/createpayment  body: { amount, phone, customer_name } -> { success, referenceId }
-   GET  {base}/checkpayment?referenceId=...                          -> { success, data }
-   Leave the base blank for demo mode. The API key stays on the server. */
-const apiUrl = path => state.apiBase.replace(/\/$/, '') + path;
+/* ---------- Payment API ----------
+   The POS calls the functions on the same Vercel project: /api/createpayment and /api/checkpayment.
+   The Lipila key lives in Vercel environment variables, never in this page. */
+const API_BASE = '/api';
+const DEMO_MODE = false; // set to true to simulate payments without calling the server
+const apiUrl = path => API_BASE + path;
 
 async function readJson(r) {
   const text = await r.text();
@@ -347,7 +340,7 @@ function mapStatus(res) {
 }
 
 async function apiCreate(p) {
-  if (!state.apiBase) {
+  if (DEMO_MODE) {
     await sleep(700);
     return { id: p.ref, ref: p.ref };
   }
@@ -362,7 +355,7 @@ async function apiCreate(p) {
 }
 
 async function apiCheck(p) {
-  if (!state.apiBase) {
+  if (DEMO_MODE) {
     return { status: Date.now() - p.createdAt > 6000 ? 'successful' : 'pending' };
   }
   const r = await fetch(apiUrl('/checkpayment?referenceId=' + encodeURIComponent(p.id)));
@@ -550,7 +543,6 @@ function renderManage() {
     `<div class="pitem"><span>${esc(p.name)} — ${fmt(p.price)}</span>
      <button class="btn-del" data-act="delproduct" data-id="${p.id}">Remove</button></div>`
   ).join('');
-  if (document.activeElement !== $('#apiBase')) $('#apiBase').value = state.apiBase || '';
 }
 
 function renderAll() {
@@ -655,11 +647,6 @@ document.addEventListener('click', async e => {
         state.products = state.products.filter(p => p.id !== id);
         save();
       }
-      break;
-    case 'savebase':
-      state.apiBase = $('#apiBase').value.trim();
-      save();
-      await showAlert(state.apiBase ? 'Saved. Payments will go to your server.' : 'Saved. Demo mode is on.');
       break;
     case 'export':
       exportCSV();
